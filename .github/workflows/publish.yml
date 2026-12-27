@@ -1,0 +1,42 @@
+name: Publish TeX Live
+run-name: Publish TeX Live ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: TeX Live year and image revision (YYYY.N)
+        required: true
+        type: string
+        default: '2026.1'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 180
+    env:
+      VERSION: ${{ inputs.version }}
+      IMAGE: ghcr.io/ambr-s/texlive:${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install TeX Live from CTAN
+        run: |
+          [[ $VERSION =~ ^[0-9]{4}\.[0-9]+$ ]] || exit 1
+          docker build --pull --no-cache -f Containerfile --build-arg "YEAR=${VERSION%%.*}" --build-arg "VERSION=$VERSION" -t "$IMAGE" .
+      - name: Check Geist with pdfLaTeX, XeLaTeX and LuaLaTeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          sudo bash test.sh "$IMAGE" docker
+      - name: Publish tested image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
