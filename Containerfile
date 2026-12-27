@@ -29,8 +29,12 @@ RUN set -eu; \
     cd /; rm -rf "$work"
 
 RUN printf '<fontconfig><dir>/usr/local/texlive/%s/texmf-dist/fonts/opentype</dir><dir>/usr/local/texlive/%s/texmf-dist/fonts/truetype</dir></fontconfig>\n' "$YEAR" "$YEAR" > /etc/fonts/conf.d/09-texlive.conf \
-    && fc-cache -f && luaotfload-tool --update \
-    && chown -R www-data:www-data "$TEXMFVAR" && rm -rf /tmp/cache
+    && fc-cache -f && rm -rf /tmp/cache \
+    && install -d -o www-data -g www-data "$TEXMFVAR"
+
+ENV TEXMFCACHE=${TEXMFVAR}
+USER www-data
+RUN luaotfload-tool --update && test -d "$TEXMFCACHE/luatex-cache"
 
 ARG VERSION=2026.1
 LABEL org.opencontainers.image.source="https://github.com/ambr-s/texlive" \
